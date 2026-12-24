@@ -71,7 +71,7 @@ The 64-bit system is not touched: the CN runtime lives only inside the 32-bit zy
 | OnePlus 12 **NA (CPH2583)** | Other OnePlus 12 regions (CN, India), other phones |
 | CPH2581 16.0.10.601(EX01) · Magisk · **community-tested** (@arcinin1) | |
 | The **latest verified** OxygenOS firmware (now 16.0.10.601) | Older firmware; newer firmware until it's tested |
-| **Magisk** · **KernelSU / KernelSU Next** (v1.2, community testing) · APatch (untested) | Other root managers (Tango32 turns itself off if its SELinux rules can't be applied, see Build guards) |
+| **Magisk** · KernelSU / KernelSU Next (v1.2, **experimental**: 1 tester, may reboot once on the first boot after install) · APatch (untested) | Other root managers (Tango32 turns itself off if its SELinux rules can't be applied, see Build guards) |
 
 New firmware is tested and added as it rolls out. Other phones and root managers may be added if there's enough
 interest: say so in an issue. Reports from unsupported setups are welcome but may not get a fix.
@@ -123,7 +123,7 @@ KernelSU before v1.2). Keep your rescue images ready.
 <!-- §Install -->
 ## Install
 1. Copy the zip to the phone. Magisk → Modules → **Install from storage** → pick the zip (KernelSU / APatch:
-   install it from their Modules screen the same way).
+   install it from their Modules screen the same way; experimental, it may reboot once on the first boot).
 2. Check the log shows `Build check OK: …`, then reboot. Wait ~30 s after unlocking.
 3. Check it's running: `su -c getprop init.svc.zygote_tango` → `running`. Install creates the `Tango32`
    folder at the top of your storage (with a `README.txt`); after each boot a short report is saved there as
@@ -292,7 +292,7 @@ delete `debug.txt` and reboot. Logs get large (tens of MB on the phone) and incl
 - [Magisk](https://github.com/topjohnwu/Magisk) by topjohnwu.
 - [smali/baksmali](https://github.com/google/smali) and [R8](https://r8.googlesource.com/r8) for the framework shim.
 - Porting and reverse engineering: ionTrix, with Claude (Anthropic).
-- Thanks: @arcinin1 — CPH2581 testing + KernelSU logs.
+- Thanks: @arcinin1 — CPH2581 testing + KernelSU Next testing and logs (incl. Zygisk, HMA, SUSFS, Xposed).
 
 <!-- §Support the work -->
 ## Support the work

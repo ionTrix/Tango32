@@ -22,7 +22,7 @@ the public Chinese firmware plus your own phone, then packs a Magisk module made
 |---|---|
 | Right phone | Settings → About device → model **CPH2583** |
 | Right firmware | Settings → About device → version **16.0.10.601** (others are untested) |
-| Rooted with Magisk | The Magisk app opens and shows "Installed" |
+| Rooted with Magisk (KernelSU / KernelSU Next: experimental) | The Magisk (or KernelSU) app opens and shows the root as installed/working |
 | A way back | Keep a copy of your **stock `init_boot.img`** on the PC (from the firmware you're on), and know how to boot to fastboot (Power + Vol−). See the README's *Disable and rescue* |
 | PC space | **~25 GB free** on drive C: during the build (most is freed at the end) |
 | Internet | ~8 GB to download |

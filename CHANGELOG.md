@@ -1,5 +1,5 @@
 # Changelog
-<!-- Updated: 2026-11-19 13:20 ET (v1.2 Unreleased: + boot zip own name F18, KSU shim line F17) -->
+<!-- Updated: 2026-12-24 ET (v1.2 Unreleased: KernelSU marked experimental) -->
 
 Each version is a git tag (`v1.x`). Release notes on GitHub are copied from here.
 No prebuilt modules are published — build from source (see README).
@@ -9,7 +9,10 @@ No prebuilt modules are published — build from source (see README).
   live at boot: `magiskpolicy` (Magisk), `ksud sepolicy patch` (KernelSU), `apd sepolicy patch` (APatch).
   `tango32.log` names the tool used. If any rule still fails, the v1.1 guard turns Tango32 off as before; its
   message now reads *⛔ Root manager not supported: SELinux rules failed (see tango32.log)*. No early-boot
-  `sepolicy.rule` (it bootlooped in testing). KernelSU: community testing (@arcinin1); APatch: untested.
+  `sepolicy.rule` (it bootlooped in testing).
+  **KernelSU / KernelSU Next: experimental.** Tested by @arcinin1 on KernelSU Next (CPH2581): 32-bit apps
+  and the Action installer work, also alongside Zygisk, HMA, SUSFS and Xposed. The phone may reboot once on the
+  first boot after installing; it's stable after that. APatch: untested.
 - **Boot logging for the first 2 boots after an install or update:** logcat (all buffers, first 5 minutes),
   the kernel log, the boot reason and a "last alive" time are kept in `/data/adb/tango32/bootlog/`, so a
   reboot during early boot leaves evidence. It starts early (post-fs-data) and syncs to storage every 5 s, so a
