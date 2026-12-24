@@ -1,5 +1,5 @@
 # Tango32 — 32-bit app support for the OnePlus 12 (NA, CPH2583)
-<!-- Updated: 2026-11-19 12:15 ET (v1.2 wip: boot capture lastboot + start log, max debug logging, split logs zip) -->
+<!-- Updated: 2026-12-24 17:01 ET (v1.2 release: KernelSU experimental, boot capture, max debug logging) -->
 
 ![Tango32: 32-bit apps & games back to life](docs/banner.png)
 

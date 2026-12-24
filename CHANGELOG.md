@@ -1,10 +1,10 @@
 # Changelog
-<!-- Updated: 2026-12-24 ET (v1.2 Unreleased: KernelSU marked experimental) -->
+<!-- Updated: 2026-12-24 17:01 ET (v1.2 release) -->
 
 Each version is a git tag (`v1.x`). Release notes on GitHub are copied from here.
 No prebuilt modules are published — build from source (see README).
 
-## Unreleased (v1.2)
+## v1.2 — 2026-12-24
 - **KernelSU / KernelSU Next and APatch support:** the SELinux rules now go through the root manager's own tool,
   live at boot: `magiskpolicy` (Magisk), `ksud sepolicy patch` (KernelSU), `apd sepolicy patch` (APatch).
   `tango32.log` names the tool used. If any rule still fails, the v1.1 guard turns Tango32 off as before; its
@@ -27,7 +27,7 @@ No prebuilt modules are published — build from source (see README).
 - **Boot start kept:** each capture also keeps the first 2 minutes of the boot in its own file (`logcat_start`,
   up to 8 MB, never rotated), so the start survives even when the main log fills up.
 - **Logs zip split when too big for GitHub:** `tango32_logs.zip`, `tango32_logs_2.zip` …, each a normal zip under 23 MB (GitHub's
-  limit is 25 MB) (attach all parts). Files are grouped per boot, newest boot first.
+  limit is 25 MB). Attach all parts. Files are grouped per boot, newest boot first.
 - **Automatic boot report has its own name:** after each boot it's saved as `logs/tango32_boot.zip`. Before, it
   overwrote `tango32_logs.zip`, so a reboot after saving logs (even the reboot being reported) replaced the full
   bug report. `1_summary.txt` now says whether a zip was saved by hand or at boot.
