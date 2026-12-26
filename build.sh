@@ -27,8 +27,10 @@ set -euo pipefail
 VER=${VER:-v1.2}
 _v=${VER#v}; VC=$(( ${_v%%.*} * 100 + ${_v#*.} ))   # versionCode = major*100 + minor (v1.0 = 100, v1.10 = 110, v2.0 = 200)
 HERE=$(cd "$(dirname "$0")" && pwd); SRC=$HERE/src
-W=/root/re-work/cnfw; FS=$W/fs; AP=$W/apex; MODROOT=/root/re-work/module; MOD=$MODROOT/tango32
-USFW=/root/re-work/usfw/fw; O=/root/re-work/v1.0; SH=/root/re-work/shim; SM3=/root/re-work/tools/smali3; R8=/root/re-work/tools/r8.jar
+WORK_DIR=${WORK_DIR:-/root/re-work}
+PYTHON=${PYTHON:-python3}
+W=$WORK_DIR/cnfw; FS=$W/fs; AP=$W/apex; MODROOT=$WORK_DIR/module; MOD=$MODROOT/tango32
+USFW=$WORK_DIR/usfw/fw; O=$WORK_DIR/v1.0; SH=$WORK_DIR/shim; SM3=$WORK_DIR/tools/smali3; R8=$WORK_DIR/tools/r8.jar
 F='PJD110_16.0.3.500-CN01_CN'   # CN firmware file prefix; sources in [2] + src/cn/mirrors.txt
 IMGS="system system_ext vendor product"
 # APEXes copied whole (minus lib64/apps; lib/ too except adbd) for the private namespace; ns_apex.list picks which are used
@@ -36,7 +38,8 @@ NS_ALL="com.android.art com.android.i18n com.android.conscrypt com.android.adbd 
 NS_DEFAULT="com.android.art com.android.i18n com.android.conscrypt com.android.adbd"
 
 ### [0] Your phone's firmware: fw.zip or fw/ (pull_fw.sh) -> $USFW, then the build guard (fails fast, before the download)
-TESTED=16.0.10.601
+TESTED_16=16.0.10.601
+TESTED_17=17.0.0.100
 MODELS="CPH2583 CPH2581"   # CPH2583 = NA (ionTrix's phone); CPH2581 = Global, community-tested on 16.0.10.601(EX01)
 rm -rf "$USFW"; mkdir -p "$(dirname "$USFW")"
 if [ -f "$HERE/fw.zip" ]; then unzip -oq "$HERE/fw.zip" -d "$(dirname "$USFW")"   # fw.zip holds fw/<jars>
@@ -47,10 +50,21 @@ else echo "FATAL: no fw.zip or fw/ next to build.sh. Run pull_fw.sh (Termux on t
 bget() { sed -n "s/^$1=//p" $USFW/build.txt | head -1; }
 case " $MODELS " in *" $(bget model) "*) ;; *) echo "FATAL: fw is from '$(bget model)'. Tango32 supports the OnePlus 12 CPH2583 (NA) and CPH2581 only."; exit 1;; esac
 [ -n "$(bget fingerprint)" ] || { echo "FATAL: build.txt has no fingerprint. Re-run pull_fw.sh."; exit 1; }
-case "$(bget display)" in
-  *"$TESTED"*) echo "fw: $(bget display) (tested)";;
-  *) if [ "${ALLOW_UNTESTED:-0}" = 1 ]; then echo "WARN: fw $(bget display) is untested (shim/bridge verified on $TESTED only)"
-     else echo "FATAL: fw is $(bget display); Tango32 is verified on $TESTED only. The framework shim and parcel bridge"
+DISP=$(bget display)
+case "$DISP" in
+  *"$TESTED_17"*)
+    OS_SERIES=17; CN_SHA=$SRC/cn/cn17.sha256; F='PJD110_17.0.0.100-CN01_CN'; NEED_GUI_BRIDGE=0
+    echo "fw: $DISP (tested, ColorOS 17)";;
+  *"$TESTED_16"*)
+    OS_SERIES=16; CN_SHA=$SRC/cn/cn.sha256; F='PJD110_16.0.3.500-CN01_CN'; NEED_GUI_BRIDGE=1
+    echo "fw: $DISP (tested)";;
+  *) if [ "${ALLOW_UNTESTED:-0}" = 1 ]; then
+       case "$DISP" in
+         *17.*) OS_SERIES=17; CN_SHA=$SRC/cn/cn17.sha256; F='PJD110_17.0.0.100-CN01_CN'; NEED_GUI_BRIDGE=0;;
+         *)     OS_SERIES=16; CN_SHA=$SRC/cn/cn.sha256; F='PJD110_16.0.3.500-CN01_CN'; NEED_GUI_BRIDGE=1;;
+       esac
+       echo "WARN: fw $DISP is untested (shim/bridge verified on $TESTED_16 and $TESTED_17 only)"
+     else echo "FATAL: fw is $DISP; Tango32 is verified on $TESTED_16 and $TESTED_17 only. The framework shim and parcel bridge"
           echo "       may not match other builds. ALLOW_UNTESTED=1 bash build.sh to try anyway."; exit 1; fi;;
 esac
 
@@ -58,7 +72,7 @@ esac
 # Testing shortcut: tango32_cn_cache.zip next to build.sh (private; only the CN files the build reads + Maven tools)
 # skips the ~7.7 GB download. Make one with tools/make_cn_cache.sh after a full build.
 if [ -f "$HERE/tango32_cn_cache.zip" ] && [ ! -d $FS/system ]; then
-  echo "CN cache: $HERE/tango32_cn_cache.zip"; unzip -oq "$HERE/tango32_cn_cache.zip" -d /root/re-work; fi
+  echo "CN cache: $HERE/tango32_cn_cache.zip"; unzip -oq "$HERE/tango32_cn_cache.zip" -d "$WORK_DIR"; fi
 command -v 7z >/dev/null && command -v fsck.erofs >/dev/null && command -v zip >/dev/null && command -v javac >/dev/null \
   && command -v clang >/dev/null && command -v ld.lld >/dev/null || { apt-get update -qq; apt-get install -y -qq p7zip-full erofs-utils zip unzip default-jdk-headless clang lld; }
 mkdir -p $SM3
@@ -82,15 +96,15 @@ SCP=$(ls $SM3/*.jar | tr '\n' :)
 #   CN_MIRROR=https://…     a folder URL serving the same 4 .7z parts
 # Whatever the source, every image must match the SHA-256 pinned in src/cn/cn.sha256, so any copy is safe to use.
 mkdir -p $W/dl $W/img
-cp "$SRC/cn/cn.sha256" $W/hash.sha256
+cp "$CN_SHA" $W/hash.sha256
 need() { for i in $IMGS; do [ -d $FS/$i ] || [ -f $W/img/$i.img ] || return 0; done; return 1; }
 unpack() {  # $1 = first .7z part
   (cd $W/img && 7z e -y "$1" $(for i in $IMGS; do [ -d $FS/$i ] || printf '%s.img ' $i; done) >/dev/null) || return 1; }
 cn_fail() {
   echo "FATAL: could not get the CN firmware images."
-  echo "  Needed: PJD110 (OnePlus 12 China) ColorOS 16.0.3.500 (CN01), logical images (4 parts):"
-  echo "    $F-image-logical.7z.001 … .004"
-  echo "  Must match (src/cn/cn.sha256):"; sed -n 's/^\([0-9a-f]\{64\}\) \*\(.*\)/    \2  \1/p' "$SRC/cn/cn.sha256"
+  echo "  Needed: PJD110 (OnePlus 12 China) $F, logical images:"
+  echo "    $F-image-logical.7z.001 … .004 (or extracted system.img, system_ext.img, vendor.img, product.img)"
+  echo "  Must match ($CN_SHA):"; sed -n 's/^\([0-9a-f]\{64\}\) \*\(.*\)/    \2  \1/p' "$CN_SHA"
   echo "  Get the parts (or the 4 .img files) from any source, then: CN_LOCAL=/path/to/them bash build.sh"
   exit 1; }
 if need && [ -n "${CN_LOCAL:-}" ]; then
@@ -101,7 +115,9 @@ if need && [ -n "${CN_LOCAL:-}" ]; then
   else unpack "$CN_LOCAL" || cn_fail; fi
 fi
 if need; then
-  for base in ${CN_MIRROR:-} $(grep -v '^#' "$SRC/cn/mirrors.txt" | sed '/^$/d'); do
+  MIRRORS="${CN_MIRROR:-}"
+  [ "$OS_SERIES" = 16 ] && MIRRORS="$MIRRORS $(grep -v '^#' "$SRC/cn/mirrors.txt" | sed '/^$/d')"
+  for base in $MIRRORS; do
     echo "CN firmware: downloading from $base"
     for p in 001 002 003 004; do curl -sSL --fail --retry 5 -C - -o "$W/dl/$F-image-logical.7z.$p" "$base/$F-image-logical.7z.$p" & done
     ok=1; for j in $(jobs -p); do wait $j || ok=0; done
@@ -128,15 +144,21 @@ for a in $FS/system/system/apex/*.apex $FS/system_ext/apex/*.apex; do [ -f "$a" 
 ### [3b] Framework shim: patched copies of 10 US framework classes, put in front of framework.jar
 #     on the 32-bit BOOTCLASSPATH only. Closes the CN-native vs US-Java gaps found by the JNI audit:
 #     CN-signature natives added, US-only natives turned into Java, CN-expected callbacks added.
-SHIM_CLASSES='Landroid/view/SurfaceControl;,Landroid/hardware/SystemSensorManager$BaseEventQueue;,Landroid/graphics/BaseCanvas;,Landroid/graphics/Bitmap;,Landroid/graphics/HardwareRenderer;,Landroid/graphics/RenderEffect;,Lcom/android/internal/os/ApplicationSharedMemory;,Landroid/view/OplusRenderNodeAnimator;,Lcom/oplus/uifirst/OplusUIFirstManager;,Lcom/android/internal/os/ZygoteInit;'
+if [ "$OS_SERIES" = 17 ]; then
+  SHIM_CLASSES='Lcom/android/internal/os/ZygoteInit;'
+  SHIM_COUNT=1
+else
+  SHIM_CLASSES='Landroid/view/SurfaceControl;,Landroid/hardware/SystemSensorManager$BaseEventQueue;,Landroid/graphics/BaseCanvas;,Landroid/graphics/Bitmap;,Landroid/graphics/HardwareRenderer;,Landroid/graphics/RenderEffect;,Lcom/android/internal/os/ApplicationSharedMemory;,Landroid/view/OplusRenderNodeAnimator;,Lcom/oplus/uifirst/OplusUIFirstManager;,Lcom/android/internal/os/ZygoteInit;'
+  SHIM_COUNT=10
+fi
 rm -rf $SH/build && mkdir -p $SH/build/dex $SH/build/sm $SH/build/jar
 unzip -oq $USFW/framework.jar 'classes*.dex' -d $SH/build/dex/fw
 unzip -oq $USFW/oplus-framework.jar 'classes*.dex' -d $SH/build/dex/ofw
 for d in $SH/build/dex/*/classes*.dex; do
   java -cp "$SCP" com.android.tools.smali.baksmali.Main d -a 35 --classes "$SHIM_CLASSES" -o $SH/build/sm $d 2>&1 | grep -v JAVA_TOOL || true; done
-[ $(find $SH/build/sm -name '*.smali' | wc -l) = 10 ] || { echo "FATAL: shim classes not all found"; exit 1; }
+[ $(find $SH/build/sm -name '*.smali' | wc -l) = $SHIM_COUNT ] || { echo "FATAL: shim classes not all found"; exit 1; }
 cp "$SRC/shim/shim_edit.py" $SH/shim_edit.py
-python3 -I $SH/shim_edit.py $SH/build/sm
+$PYTHON -I $SH/shim_edit.py $SH/build/sm $OS_SERIES
 
 ### [3c] TangoFdFix: new class in the shim (compiled against minimal stubs, d8 -> baksmali -> merged)
 J=$SH/build/java; rm -rf $J; mkdir -p $J/stub/android/system $J/stub/android/util $J/src/com/android/internal/os $J/cls $J/dex
@@ -151,7 +173,7 @@ java -cp "$SCP" com.android.tools.smali.baksmali.Main d -a 29 -o $SH/build/sm $J
 java -cp "$SCP" com.android.tools.smali.smali.Main a -a 29 -o $SH/build/jar/classes.dex $SH/build/sm 2>&1 | grep -v JAVA_TOOL || true
 # Stored + 4-byte aligned (ART mmaps the dex directly instead of extracting it on every zygote start)
 rm -f $SH/tango-shim.jar
-python3 -I "$SRC/tools/align_jar.py" "$SH/build/jar/classes.dex" "$SH/tango-shim.jar"
+$PYTHON -I "$SRC/tools/align_jar.py" "$SH/build/jar/classes.dex" "$SH/tango-shim.jar"
 echo "shim: $(sha256sum $SH/tango-shim.jar)"
 
 ### [3d] libtango_gui.so — parcel bridge (armv7 Thumb, freestanding; stub libc/libdl/liblog for linking only)
@@ -160,9 +182,13 @@ cp "$SRC/bridge/tango_gui.c" $O/tango_gui.c
 cp "$SRC/bridge/stubs.c" $O/stubs.c
 CT="--target=armv7a-linux-androideabi -mthumb -fPIC -nostdlib -fuse-ld=lld -ffreestanding"
 for s in libc libdl liblog; do clang $CT -shared -Wl,-soname,$s.so -o $O/$s.so $O/stubs.c; done
-clang $CT -O2 -shared -fno-stack-protector -fvisibility=hidden -Wl,-soname,libtango_gui.so -Wl,--hash-style=both \
-  -Wl,-z,max-page-size=4096 -Wl,--build-id -Wl,--no-as-needed -Wl,-z,defs -L$O -lc -ldl -llog -o $O/libtango_gui.so $O/tango_gui.c
-echo "libtango_gui: $(sha256sum $O/libtango_gui.so)"
+if [ "$NEED_GUI_BRIDGE" = 1 ]; then
+  clang $CT -O2 -shared -fno-stack-protector -fvisibility=hidden -Wl,-soname,libtango_gui.so -Wl,--hash-style=both \
+    -Wl,-z,max-page-size=4096 -Wl,--build-id -Wl,--no-as-needed -Wl,-z,defs -L$O -lc -ldl -llog -o $O/libtango_gui.so $O/tango_gui.c
+  echo "libtango_gui: $(sha256sum $O/libtango_gui.so)"
+else
+  echo "libtango_gui: skipped (not needed for ColorOS 17 — parcel layout identical)"
+fi
 # [3d2] app patches (src/patches/<family id>/): wrapper libs, same toolchain (tools/build_patches.sh; CI uses it too)
 bash "$HERE/tools/build_patches.sh" $O/patches
 
@@ -216,7 +242,9 @@ done
 # Shim lives in /system/framework (magic mount adds the file): nativeloader picks the linker namespace
 # from the caller's jar path, and a jar under /apex/com.android.art would get the ART namespace (no libandroid.so).
 mkdir -p $MOD/system/framework && cp $SH/tango-shim.jar $MOD/system/framework/tango-shim.jar
-cp $O/libtango_gui.so $MOD/system/lib/libtango_gui.so   # parcel bridge, LD_PRELOADed by the wrapper
+if [ "$NEED_GUI_BRIDGE" = 1 ]; then
+  cp $O/libtango_gui.so $MOD/system/lib/libtango_gui.so   # parcel bridge, LD_PRELOADed by the wrapper
+fi
 cp $O/apkinfo.jar $MOD/apkinfo.jar                      # action helper
 cp $O/touchgrab $MOD/touchgrab                          # F11: touch off during the quick test
 printf '%s\n' "# APEXes swapped to the CN build inside zygote_tango's private mount namespace." \
@@ -233,12 +261,12 @@ printf '%s\n' "# APEXes swapped to the CN build inside zygote_tango's private mo
 #     On device a missed lib shows as 'dlopen failed' / 'library "…" not found' in logcat for that app only.
 PRUNE=${PRUNE:-1}
 if [ "$PRUNE" = 1 ]; then
-python3 -c 'import elftools' 2>/dev/null || pip install -q --break-system-packages pyelftools
-python3 -I "$SRC/tools/prune.py" "$FS" "$MOD" "$USFW" "$HERE" "$MODROOT"
+$PYTHON -c 'import elftools' 2>/dev/null || $PYTHON -m pip install -q --break-system-packages pyelftools
+$PYTHON -I "$SRC/tools/prune.py" "$FS" "$MOD" "$USFW" "$HERE" "$MODROOT"
 fi
 
 ### [5] SELinux contexts (last-match over CN plat + system_ext + vendor file_contexts)
-python3 -I "$SRC/tools/contexts.py" "$FS" "$MOD"
+$PYTHON -I "$SRC/tools/contexts.py" "$FS" "$MOD"
 
 ### [6] Module scripts (src/module/)
 cp "$SRC/module/module.prop" "$MOD/module.prop"
@@ -268,7 +296,7 @@ grep -lc "$(printf '\r')" "$MOD"/*.sh "$MOD/patches/apply.sh" "$MOD/system/bin/a
 for s in "$MOD"/*.sh "$MOD/patches/apply.sh" "$MOD/system/bin/app_process32"; do sh -n "$s" || { echo "FATAL: syntax $s"; exit 1; }; done
 
 ### [7] ART report + zip
-python3 -I "$SRC/tools/art_report.py" "$AP"
+$PYTHON -I "$SRC/tools/art_report.py" "$AP"
 cd $MOD && rm -f $MODROOT/tango32-$VER.zip && zip -qry9 $MODROOT/tango32-$VER.zip .
 sha256sum $MODROOT/tango32-$VER.zip | tee $MODROOT/tango32-$VER.zip.sha256
 du -sh $MODROOT/tango32-$VER.zip

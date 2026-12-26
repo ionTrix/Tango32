@@ -4,9 +4,10 @@
 #  - add CN-signature native declarations (registered by stock CN libandroid_runtime.so)
 #  - add Java callbacks the CN libs look up by name
 #  - ZygoteInit: HttpEngine preload catch widened; TangoFdFix.run() before runSelectLoop
-# Usage: python3 -I shim_edit.py <smali_root>   (baksmali output of the target classes, one tree)
+# Usage: python3 -I shim_edit.py <smali_root> [16|17]   (baksmali output of the target classes, one tree)
 import sys, os, re
 R = sys.argv[1]
+MODE = sys.argv[2] if len(sys.argv) > 2 else '16'
 
 def default_ret(ret):
     if ret == 'V': return '    return-void'
@@ -43,60 +44,61 @@ SC = 'Landroid/view/SurfaceControl;'
 noop = lambda cls, ret: default_ret(ret)
 fwd = lambda tgt, n: (lambda cls, ret: body_forward(tgt, n, ret))
 
-# --- framework.jar ---
-edit('android/view/SurfaceControl.smali',
-     [('nativeMirrorSurface', '(JJ)J', fwd(SC + '->nativeMirrorSurface(J)J', 2)),               # (mirrorOf, stopAt) -> (mirrorOf)
-      ('nativeSetCornerRadiusExt', '(JJFFI)V', fwd(SC + '->nativeSetCornerRadiusExt(JJFF)V', 6)),
-      ('nativeSetEdrSdrRatio', '(JJFZ)V', fwd(SC + '->nativeSetEdrSdrRatio(JJF)V', 5)),
-      ('nativeSetFwOptMode', '(JJI)V', noop),
-      ('nativeSetTransformMatrix4x4', '(JJ[F)V', noop),
-      ('nativeAddOnColorPickedListener', '(JJLandroid/view/SurfaceControl$OnColorPickedListener;)V', noop)],
-     add_natives=[('private static', 'nativeMirrorSurface', '(J)J'),
-                  ('private static', 'nativeSetCornerRadiusExt', '(JJFF)V'),
-                  ('private static', 'nativeSetEdrSdrRatio', '(JJF)V')])
+if MODE == '16':
+    # --- framework.jar ---
+    edit('android/view/SurfaceControl.smali',
+         [('nativeMirrorSurface', '(JJ)J', fwd(SC + '->nativeMirrorSurface(J)J', 2)),               # (mirrorOf, stopAt) -> (mirrorOf)
+          ('nativeSetCornerRadiusExt', '(JJFFI)V', fwd(SC + '->nativeSetCornerRadiusExt(JJFF)V', 6)),
+          ('nativeSetEdrSdrRatio', '(JJFZ)V', fwd(SC + '->nativeSetEdrSdrRatio(JJF)V', 5)),
+          ('nativeSetFwOptMode', '(JJI)V', noop),
+          ('nativeSetTransformMatrix4x4', '(JJ[F)V', noop),
+          ('nativeAddOnColorPickedListener', '(JJLandroid/view/SurfaceControl$OnColorPickedListener;)V', noop)],
+         add_natives=[('private static', 'nativeMirrorSurface', '(J)J'),
+                      ('private static', 'nativeSetCornerRadiusExt', '(JJFF)V'),
+                      ('private static', 'nativeSetEdrSdrRatio', '(JJF)V')])
 
-edit('android/hardware/SystemSensorManager$BaseEventQueue.smali', [],
-     add_methods=['''.method protected dispatchSensorEventWithType(I[FIJII)V
+    edit('android/hardware/SystemSensorManager$BaseEventQueue.smali', [],
+         add_methods=['''.method protected dispatchSensorEventWithType(I[FIJII)V
     .locals 0
     invoke-virtual/range {p0 .. p5}, Landroid/hardware/SystemSensorManager$BaseEventQueue;->dispatchSensorEvent(I[FIJ)V
     return-void
 .end method'''])
 
-edit('android/graphics/BaseCanvas.smali',
-     [('nDrawSmoothRoundRect16', '(JFFFFFFJF)V', fwd('Landroid/graphics/BaseCanvas;->nDrawRoundRect(JFFFFFFJ)V', 10))])
+    edit('android/graphics/BaseCanvas.smali',
+         [('nDrawSmoothRoundRect16', '(JFFFFFFJF)V', fwd('Landroid/graphics/BaseCanvas;->nDrawRoundRect(JFFFFFFJ)V', 10))])
 
-edit('android/graphics/Bitmap.smali',
-     [('nativeSetCallStackStr', '(JLjava/lang/String;)V', noop)])
+    edit('android/graphics/Bitmap.smali',
+         [('nativeSetCallStackStr', '(JLjava/lang/String;)V', noop)])
 
-edit('android/graphics/HardwareRenderer.smali',
-     [('nAcquireLastQueuedBuffer', '(Landroid/view/Surface;Landroid/graphics/HardwareRenderer$CopyRequest;)V', noop),
-      ('nPushStagingAndDrawForAnimator', '(JJJ[JI)V', noop)])
+    edit('android/graphics/HardwareRenderer.smali',
+         [('nAcquireLastQueuedBuffer', '(Landroid/view/Surface;Landroid/graphics/HardwareRenderer$CopyRequest;)V', noop),
+          ('nPushStagingAndDrawForAnimator', '(JJJ[JI)V', noop)])
 
-edit('android/graphics/RenderEffect.smali',
-     [('nativeCreateKawaseBlurEffect', '(FJ)J', lambda cls, ret:
-       '    const/4 v0, 0x3\n'                       # Shader.TileMode.DECAL
-       '    invoke-static {p0, p0, p1, p2, v0}, Landroid/graphics/RenderEffect;->nativeCreateBlurEffect(FFJI)J\n'
-       '    move-result-wide v0\n    return-wide v0')])
+    edit('android/graphics/RenderEffect.smali',
+         [('nativeCreateKawaseBlurEffect', '(FJ)J', lambda cls, ret:
+           '    const/4 v0, 0x3\n'                       # Shader.TileMode.DECAL
+           '    invoke-static {p0, p0, p1, p2, v0}, Landroid/graphics/RenderEffect;->nativeCreateBlurEffect(FFJI)J\n'
+           '    move-result-wide v0\n    return-wide v0')])
 
-edit('com/android/internal/os/ApplicationSharedMemory.smali',
-     [('nativeEnableOplusState', '(JZZ)V', noop),
-      ('nativeGetOplusState', '(JZ)J', noop),
-      ('nativeReadOplusFeaturesCache', '(JZ)[I', lambda cls, ret: '    const/4 v0, 0x0\n    new-array v0, v0, [I\n    return-object v0'),
-      ('nativeWriteOplusFeaturesCache', '(J[IZ)V', noop)])
+    edit('com/android/internal/os/ApplicationSharedMemory.smali',
+         [('nativeEnableOplusState', '(JZZ)V', noop),
+          ('nativeGetOplusState', '(JZ)J', noop),
+          ('nativeReadOplusFeaturesCache', '(JZ)[I', lambda cls, ret: '    const/4 v0, 0x0\n    new-array v0, v0, [I\n    return-object v0'),
+          ('nativeWriteOplusFeaturesCache', '(J[IZ)V', noop)])
 
-# --- oplus-framework.jar ---
-edit('android/view/OplusRenderNodeAnimator.smali',
-     [('nSetPulseByVsync', '(JZ)V', noop)],
-     add_methods=['''.method private static invokeSendSkipFrame(Z)V
+    # --- oplus-framework.jar ---
+    edit('android/view/OplusRenderNodeAnimator.smali',
+         [('nSetPulseByVsync', '(JZ)V', noop)],
+         add_methods=['''.method private static invokeSendSkipFrame(Z)V
     .locals 0
     return-void
 .end method'''])
 
-edit('com/oplus/uifirst/OplusUIFirstManager.smali',
-     [('nNotifyStartUpStage', '(IIILjava/lang/String;)V', noop),
-      ('nativeBinderSetThreadUxFlagByIoctl', '(II)I', noop),
-      ('nativeCtrlKpWindowChanged', '(II)I', noop),
-      ('nativeLockBoostHint', '(Z)I', noop)])
+    edit('com/oplus/uifirst/OplusUIFirstManager.smali',
+         [('nNotifyStartUpStage', '(IIILjava/lang/String;)V', noop),
+          ('nativeBinderSetThreadUxFlagByIoctl', '(II)I', noop),
+          ('nativeCtrlKpWindowChanged', '(II)I', noop),
+          ('nativeLockBoostHint', '(Z)I', noop)])
 
 # --- ZygoteInit: HttpEngine (Cronet) preload needs a 32-bit libhttpengine.so that no CN tethering APEX has.
 #     The stock try/catch only catches NoSuchMethodError; widen it to Throwable (failure is just logged).
