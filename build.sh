@@ -33,7 +33,7 @@ F='PJD110_16.0.3.500-CN01_CN'   # CN firmware file prefix; sources in [2] + src/
 IMGS="system system_ext vendor product"
 # APEXes copied whole (minus lib64/apps; lib/ too except adbd) for the private namespace; ns_apex.list picks which are used
 NS_ALL="com.android.art com.android.i18n com.android.conscrypt com.android.adbd com.android.os.statsd com.android.media com.android.tethering com.android.mediaprovider com.android.neuralnetworks"
-NS_DEFAULT="com.android.art com.android.i18n com.android.conscrypt com.android.adbd"
+NS_DEFAULT="com.android.art com.android.i18n com.android.conscrypt com.android.adbd com.android.tethering"
 
 ### [0] Your phone's firmware: fw.zip or fw/ (pull_fw.sh) -> $USFW, then the build guard (fails fast, before the download)
 TESTED=16.0.10.601

@@ -100,6 +100,10 @@ pol "allow zygote zygote capability sys_admin"
 pol "allow zygote device file { append write open getattr }"
 # 32-bit crashes: crash_dump32 lives on a nosuid (/data) bind
 pol "allow { zygote appdomain } crash_dump process2 nosuid_transition"
+# KernelSU + mountify (no_tmpfs_xattr) leaves recreated symlinks in /system/lib and /vendor/lib labeled unlabeled
+if [ "$SEPOL_TOOL" = ksud ]; then
+  pol "allow { appdomain zygote app_zygote webview_zygote crash_dump } unlabeled lnk_file { read getattr open }"
+fi
 [ -e "$MODDIR/zygote_permissive" ] && pol "permissive zygote"
 # 0b) Root-manager guard (v1.1): without every rule the 32-bit zygote can't work -> don't start it
 [ -e "$MODDIR/test_root_block" ] && { echo "test_root_block present: treating SELinux rules as failed"; SEPOL_FAIL=$((SEPOL_FAIL+1)); }
