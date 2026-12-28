@@ -18,6 +18,13 @@ LOG=$MODDIR/tango32.log
 [ -s /dev/tango32_bootlog ] && sh $MODDIR/bootlog.sh "$(cat /dev/tango32_bootlog)" </dev/null >/dev/null 2>&1 &
 until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 2; done
 sleep 10
+# KernelSU / KernelSU Next + mountify: keep Tango32's 32-bit paths mounted inside non-root 32-bit apps
+# (mountify's service.sh adds overlayfs mounts to ksud kernel umount, hiding /vendor/lib gralloc/mapper from apps)
+if [ -x /data/adb/ksud ]; then
+  for m in /system/lib /vendor/lib /product/lib /system_ext/bin /system/bin /system/framework; do
+    /data/adb/ksud kernel umount del "$m" >/dev/null 2>&1 || true
+  done
+fi
 . $MODDIR/tango32_dir.sh
 # v1.2 debug max: sdcard/Tango32/debug.txt (readable only now) -> settings debug=max|off for the next boot's
 #   post-fs-data. Found for the first time = start this boot's capture now (late, but logcat -f still has the buffer).
