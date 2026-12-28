@@ -1,5 +1,5 @@
 # Tango32 — 32-bit app support for the OnePlus 12 (NA, CPH2583)
-<!-- Updated: 2026-12-24 17:01 ET (v1.2 release: KernelSU experimental, boot capture, max debug logging) -->
+<!-- Updated: 2026-12-28 01:25 ET (v1.3 in progress: Android 17 in testing, CN firmware link) -->
 
 ![Tango32: 32-bit apps & games back to life](docs/banner.png)
 
@@ -11,7 +11,7 @@ or run on its OxygenOS ROM. OnePlus ships Tango enabled only on the Chinese Colo
 
 > First public working Tango port for the OnePlus 12 NA (CPH2583), as far as we know.
 
-**Verified on OxygenOS 16.0.10.601 (EX01) only.** Read [Risks](#risks) before you install.
+**Verified on OxygenOS 16.0.10.601 (EX01). Android 17 (OxygenOS 17) is in testing.** Read [Risks](#risks) before you install.
 
 ### ❤️ Support Tango32
 Tango32 is free and open source, built over many late nights of reverse engineering.
@@ -59,9 +59,9 @@ The 64-bit system is not touched: the CN runtime lives only inside the 32-bit zy
 | Item | Need |
 |---|---|
 | Phone | OnePlus 12 **NA, model CPH2583** (CPH2581 community-tested) — no other model or region |
-| Firmware | OxygenOS 16.0.10.601 (others: untested, build refuses by default) |
+| Firmware | OxygenOS 16.0.10.601. Android 17, in testing: 17.0.0.100 (CPH2581), 17.0.0.101 (CPH2583, not run on a phone yet). Others: untested, build refuses by default |
 | Root | Magisk (tested v31.1), unlocked bootloader |
-| Build machine | Linux or WSL2, x86-64, root, ~25 GB free disk, ~7.7 GB download |
+| Build machine | Linux or WSL2, x86-64, root, ~25 GB free disk, ~7.7 GB download (Android 17: ~35 GB, 8.9 GB download by hand) |
 | On the phone | Termux, or a PC with adb, to run `pull_fw.sh` (no root needed for that) |
 
 <!-- §What's supported -->
@@ -70,6 +70,7 @@ The 64-bit system is not touched: the CN runtime lives only inside the 32-bit zy
 |---|---|
 | OnePlus 12 **NA (CPH2583)** | Other OnePlus 12 regions (CN, India), other phones |
 | CPH2581 16.0.10.601(EX01) · Magisk · **community-tested** (@arcinin1) | |
+| CPH2581 17.0.0.100(EX01) · KernelSU Next + mountify · Android 17 · **community-tested** (@AndrewChqng, 1 tester) | CPH2583 on Android 17 (17.0.0.101): builds, files checked, **not run on a phone yet** |
 | The **latest verified** OxygenOS firmware (now 16.0.10.601) | Older firmware; newer firmware until it's tested |
 | **Magisk** · KernelSU / KernelSU Next (v1.2, **experimental**: 1 tester, may reboot once on the first boot after install) · APatch (untested) | Other root managers (Tango32 turns itself off if its SELinux rules can't be applied, see Build guards) |
 
@@ -107,11 +108,14 @@ firmware plus framework files from **your own phone**.
    `.7z` parts, or the path of the `.7z.001` part), `CN_MIRROR` (a folder URL with the 4 parts), then the
    list in `src/cn/mirrors.txt`. Every image must match the SHA-256 pinned in `src/cn/cn.sha256`, so any copy
    is safe. If all fail, the build prints exactly which files it needs.
+   **Android 17:** no automatic download. Get `PJD110_17.0.0.100(CN01)` from
+   [Daniel Springer's OTA Tools](https://roms.danielspringer.at/index.php?view=ota) (third-party site we don't run; the build checks
+   every image against `src/cn/cn17.sha256`), then use `CN_LOCAL`. Steps: [docs/BUILD.md](docs/BUILD.md), Step 3b.
 
 ### Build guards
 | Where | Check |
 |---|---|
-| `build.sh` | fw must be from a CPH2583 or CPH2581 with a fingerprint; firmware must be 16.0.10.601 (`ALLOW_UNTESTED=1` to try others — unverified) |
+| `build.sh` | fw must be from a CPH2583 or CPH2581 with a fingerprint; firmware must be 16.0.10.601, 17.0.0.100 or 17.0.0.101 (`ALLOW_UNTESTED=1` to try others — unverified) |
 | Install (`customize.sh`) | Model and **exact build fingerprint** must match the phone the fw came from; otherwise nothing is installed and nothing changes |
 | Every boot (`post-fs-data.sh`) | Fingerprint must still match (e.g. after an OTA). Otherwise Tango32 sets nothing up, turns itself off in Magisk, hides its Action button, and its description reads *⛔ Disabled: phone firmware doesn't match the firmware Tango32 was built for.* |
 | Every boot (`post-fs-data.sh`) | Every SELinux rule must apply, live, through the root manager's own tool: Magisk `magiskpolicy`, KernelSU `ksud sepolicy patch`, APatch `apd sepolicy patch` (the one used is logged in `tango32.log`). Otherwise the same: nothing set up, module off, Action hidden, description *⛔ Root manager not supported: SELinux rules failed (see tango32.log)*. The 32-bit zygote is never started half set up |
@@ -261,10 +265,10 @@ delete `debug.txt` and reboot. Logs get large (tens of MB on the phone) and incl
 ## How it works
 | Part | What |
 |---|---|
-| 32-bit libs (`system/lib`, `vendor/lib`, `product/lib`, APEX `lib/`) | From ColorOS PJD110 16.0.3.500 (CN), pruned to what app processes can reach |
+| 32-bit libs (`system/lib`, `vendor/lib`, `product/lib`, APEX `lib/`) | From ColorOS PJD110 (CN) 16.0.3.500, or 17.0.0.100 for Android 17 phones, pruned to what app processes can reach |
 | `app_process32` wrapper | Starts the 32-bit zygote in a private mount namespace with the CN ART/i18n/conscrypt APEXes; the 64-bit system never sees them |
 | `tango-shim.jar` | Patched US framework classes so the CN native runtime and the US Java framework agree on method signatures |
-| `libtango_gui.so` | Parcel bridge: adds fields the OxygenOS SurfaceFlinger expects but CN 32-bit `libgui` doesn't write (fixes black screen / dead touch) |
+| `libtango_gui.so` | Parcel bridge: adds fields the OxygenOS SurfaceFlinger expects but CN 32-bit `libgui` doesn't write (fixes black screen / dead touch). Android 16 only: not needed on 17 |
 | `post-fs-data.sh` | SELinux rules, Tango props, binfmt registration, lib layering |
 
 <!-- §Repo layout -->
@@ -277,7 +281,7 @@ delete `debug.txt` and reboot. Logs get large (tens of MB on the phone) and incl
 | `src/bridge/` | `libtango_gui.so` parcel-format bridge (`tango_gui.c`) |
 | `src/apkinfo/` | `apkinfo.jar`: APK info for the Action, log zipper for `logs.sh`, online patch fetch + signature check (`Patches.java`) |
 | `src/module/` | Module scripts: `customize.sh`, `post-fs-data.sh`, `service.sh`, `action.sh`, `logs.sh`, `tango32_dir.sh`, zygote wrapper, … |
-| `src/cn/` | CN firmware: pinned image SHA-256 (`cn.sha256`) + download sources (`mirrors.txt`) |
+| `src/cn/` | CN firmware: pinned image SHA-256 (`cn.sha256`, Android 17: `cn17.sha256`) + download sources (`mirrors.txt`) |
 | `src/patches/` | App patch families (one folder each: `patch.prop` + wrapper source), `apply.sh`, public key for online patches (`patches_pub.pem`) |
 | `src/tools/` | Build helpers: lib prune, SELinux contexts, jar alignment, ART report |
 | `tools/` | Repo helpers: patch build + index (`build_patches.sh`, `patch_index.py`, used by CI), social preview, release notes, CN cache, Tango32 Test app |
@@ -289,10 +293,12 @@ delete `debug.txt` and reboot. Logs get large (tens of MB on the phone) and incl
 ## Credits
 - **OnePlus / OPPO** — the Tango translator itself. This project only turns it on.
 - [spike0en/oneplus_archive](https://github.com/spike0en/oneplus_archive) — CN firmware archive.
+- [Daniel Springer's OTA Tools](https://roms.danielspringer.at/index.php?view=ota) — firmware links, incl. the Android 17 CN base.
 - [Magisk](https://github.com/topjohnwu/Magisk) by topjohnwu.
 - [smali/baksmali](https://github.com/google/smali) and [R8](https://r8.googlesource.com/r8) for the framework shim.
 - Porting and reverse engineering: ionTrix, with Claude (Anthropic).
-- Thanks: @arcinin1 — CPH2581 testing + KernelSU Next testing and logs (incl. Zygisk, HMA, SUSFS, Xposed).
+- Thanks: @arcinin1 — CPH2581 testing + KernelSU Next testing and logs (incl. Zygisk, HMA, SUSFS, Xposed). @AndrewChqng — Android 17
+  port, KernelSU + mountify fixes, CPH2581 testing.
 
 <!-- §Support the work -->
 ## Support the work

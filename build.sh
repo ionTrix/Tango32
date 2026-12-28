@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # build.sh — build the Tango32 Magisk module from the src/ tree
-# Updated: 2026-12-28 00:45 ET (v1.3: Android 17 base next to 16, one CN folder + cache per series)
+# Updated: 2026-12-28 01:25 ET (v1.3: Android 17 base next to 16, one CN folder + cache per series; CN hash check reads our 4 images only)
 # Source: ColorOS PJD110 (OnePlus 12 China), SHA-256 verified: 16.0.3.500 (CN01) for Android 16 phones (downloaded),
 #         17.0.0.100 (CN01) for Android 17 phones (your own copy: CN_LOCAL). Picked from your fw's build.txt.
 # Needs:  fw.zip or fw/ next to this script, made by pull_fw.sh from YOUR phone (US boot framework jars,
@@ -69,7 +69,8 @@ elif [ "${ALLOW_UNTESTED:-0}" = 1 ]; then
 else echo "FATAL: fw is $DISP; Tango32 is verified on $TESTED_16 $TESTED_17 only. The framework shim and parcel bridge"
   echo "       may not match other builds. ALLOW_UNTESTED=1 bash build.sh to try anyway."; exit 1; fi
 # CN files left from another base (e.g. a folder reused by hand) would be used without a hash check -> stop
-hashes() { grep -oE '^[0-9a-f]{64} \*[a-z_]+\.img' "$1" | sort; }
+# (only the 4 images we use: older CN caches list every image of the firmware)
+hashes() { grep -oE '^[0-9a-f]{64} \*(system|system_ext|vendor|product)\.img' "$1" | sort; }
 cn_same() { [ ! -d "$FS" ] || [ "$(hashes "$W/hash.sha256" 2>/dev/null)" = "$(hashes "$CN_SHA")" ] \
   || { echo "FATAL: $W holds CN files from another firmware than $F. Delete it and run again."; exit 1; }; }
 cn_same
@@ -113,6 +114,8 @@ cn_fail() {
   echo "    $F-image-logical.7z.001 … .004 (or extracted system.img, system_ext.img, vendor.img, product.img)"
   echo "  Must match ($CN_SHA):"; sed -n 's/^\([0-9a-f]\{64\}\) \*\(.*\)/    \2  \1/p' "$CN_SHA"
   echo "  Get the parts (or the 4 .img files) from any source, then: CN_LOCAL=/path/to/them bash build.sh"
+  echo "  Android 17: roms.danielspringer.at (OTA Tools) -> OnePlus 12 -> China -> PJD110_17.0.0.100 -> Copy OTA link."
+  echo "  Third-party site, not run by us; every image is checked against the SHA-256 above. Steps: docs/BUILD.md, Step 3b"
   exit 1; }
 if need && [ -n "${CN_LOCAL:-}" ]; then
   echo "CN firmware: local $CN_LOCAL"

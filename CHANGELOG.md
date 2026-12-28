@@ -1,5 +1,5 @@
 # Changelog
-<!-- Updated: 2026-12-28 00:45 ET (v1.3 in progress) -->
+<!-- Updated: 2026-12-28 01:25 ET (v1.3 in progress) -->
 
 Each version is a git tag (`v1.x`). Release notes on GitHub are copied from here.
 No prebuilt modules are published — build from source (see README).
@@ -8,8 +8,8 @@ No prebuilt modules are published — build from source (see README).
 - **Android 17 (in testing):** `build.sh` picks the base from your phone's firmware: Android 16 phones keep the
   ColorOS 16.0.3.500 base, Android 17 phones use PJD110 17.0.0.100 (CN01). On 17 the shim only needs `ZygoteInit`
   and there is no graphics bridge. Ported and tested by @AndrewChqng on CPH2581 17.0.0.100 (KernelSU Next); CPH2583
-  17.0.0.101 checked by file comparison, phone test pending. The 17 base has no download source in the build yet: use
-  `CN_LOCAL`. Each base has its own work folder and cache, so the two can't mix.
+  17.0.0.101 checked by file comparison, phone test pending. The 17 base is not downloaded automatically:
+  `docs/BUILD.md` Step 3b says where to get it, then use `CN_LOCAL`. Each base has its own work folder and cache, so the two can't mix.
 - **KernelSU + mountify (@AndrewChqng):** 32-bit apps keep their graphics libs when mountify is installed, and an
   extra SELinux rule covers its unlabeled links. That rule is optional: if it fails, Tango32 still starts.
 - **Android 17:** the 32-bit side uses the CN tethering APEX (fixes a crash with the Play-updated one).
