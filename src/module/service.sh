@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# Tango32 status report after boot (v1.2, 2026-11-19 13:20 ET: F17 shim line, F18 tango32_boot.zip; 09:40: boot capture fallback start, boot reason line, debug.txt)
+# Tango32 status report after boot (v1.3, 2026-12-28 00:45 ET: mountify unmount list; 2026-11-19: F17 shim line, F18 tango32_boot.zip; 09:40: boot capture fallback start, boot reason line, debug.txt)
 # Blocked (firmware mismatch or unsupported root manager, see post-fs-data) = report that, skip patches,
 #   still save the boot logs. F14: Magisk doesn't run service.sh for a module disabled during this boot, so
 #   post-fs-data's block() starts it in the background (lock dir /dev/tango32_blocked_report = one run per boot).
@@ -18,13 +18,6 @@ LOG=$MODDIR/tango32.log
 [ -s /dev/tango32_bootlog ] && sh $MODDIR/bootlog.sh "$(cat /dev/tango32_bootlog)" </dev/null >/dev/null 2>&1 &
 until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 2; done
 sleep 10
-# KernelSU / KernelSU Next + mountify: keep Tango32's 32-bit paths mounted inside non-root 32-bit apps
-# (mountify's service.sh adds overlayfs mounts to ksud kernel umount, hiding /vendor/lib gralloc/mapper from apps)
-if [ -x /data/adb/ksud ]; then
-  for m in /system/lib /vendor/lib /product/lib /system_ext/bin /system/bin /system/framework; do
-    /data/adb/ksud kernel umount del "$m" >/dev/null 2>&1 || true
-  done
-fi
 . $MODDIR/tango32_dir.sh
 # v1.2 debug max: sdcard/Tango32/debug.txt (readable only now) -> settings debug=max|off for the next boot's
 #   post-fs-data. Found for the first time = start this boot's capture now (late, but logcat -f still has the buffer).
@@ -42,8 +35,19 @@ if [ -e "$MODDIR/blocked" ]; then
   [ -d "$SD/Android" ] && { dbg_boot; sh $MODDIR/logs.sh boot; dbg_summary $LATE; }
   exit 0
 fi
+# v1.3 (PR #5, @AndrewChqng): KernelSU + mountify adds its mounts to KernelSU's per-app unmount list, which hides
+#   Tango32's 32-bit libs (/vendor/lib gralloc/mapper) from normal apps -> take those paths off the list.
+#   Only with mountify on: without it the entries aren't ours to touch (root hiding, other modules).
+MFY=/data/adb/modules/mountify; UMT=
+if [ -x /data/adb/ksud ] && [ -d $MFY ] && [ ! -e $MFY/disable ] && [ ! -e $MFY/remove ]; then
+  for m in /system/lib /vendor/lib /product/lib /system_ext/bin /system/bin /system/framework; do
+    /data/adb/ksud kernel umount del $m >/dev/null 2>&1 && UMT="$UMT $m"
+  done
+  UMT="-- mountify: kept mounted for apps:${UMT:- none (ksud refused)}"
+fi
 {
   echo; echo "== after boot $(date)"
+  [ -n "$UMT" ] && echo "$UMT"
   echo "ro.zygote=$(getprop ro.zygote)"
   echo "abilist32=$(getprop ro.product.cpu.abilist32)"
   echo "zygote=$(getprop init.svc.zygote) zygote_tango=$(getprop init.svc.zygote_tango)"
@@ -57,7 +61,7 @@ fi
   P=$(getprop init.svc_debug_pid.zygote_tango)
   if [ -n "$P" ] && [ -d /proc/$P ]; then
     echo "-- zygote_tango pid $P: global mnt $(readlink /proc/1/ns/mnt) / its mnt $(readlink /proc/$P/ns/mnt)"
-    grep -E " /apex/com\.android\.(art|i18n|conscrypt|adbd) " /proc/$P/mountinfo | tail -4
+    grep -E " /apex/com\.android\.(art|i18n|conscrypt|adbd|tethering) " /proc/$P/mountinfo | tail -5
     ls /proc/$P/root/apex/com.android.art/javalib 2>&1 | tr '\n' ' '; echo
   else
     echo "-- zygote_tango not running at report time"

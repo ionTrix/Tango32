@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # build.sh — build the Tango32 Magisk module from the src/ tree
-# Updated: 2026-11-14 23:40 ET (v1.1: online app patches — build_patches.sh, Patches in apkinfo.jar, patches.sh)
-# Source: ColorOS PJD110 16.0.3.500 (CN01) from github.com/spike0en/oneplus_archive (SHA-256 verified)
+# Updated: 2026-12-28 00:45 ET (v1.3: Android 17 base next to 16, one CN folder + cache per series)
+# Source: ColorOS PJD110 (OnePlus 12 China), SHA-256 verified: 16.0.3.500 (CN01) for Android 16 phones (downloaded),
+#         17.0.0.100 (CN01) for Android 17 phones (your own copy: CN_LOCAL). Picked from your fw's build.txt.
 # Needs:  fw.zip or fw/ next to this script, made by pull_fw.sh from YOUR phone (US boot framework jars,
 #         bcp.txt, build.txt). Used for the framework shim, the prune scan and the install guard.
 # Run:    bash build.sh        (Linux/WSL2 x86-64, root, ~25 GB free disk transiently)
-#         ALLOW_UNTESTED=1 bash build.sh   build for a firmware other than 16.0.10.601 (unverified)
+#         ALLOW_UNTESTED=1 bash build.sh   build for a firmware not in the list in [0] (unverified)
 # Output: /root/re-work/module/tango32-<ver>.zip
 #
 # Contents
@@ -24,22 +25,22 @@
 #   [6] Module scripts                          src/module/
 #   [7] ART report + zip                        src/tools/art_report.py
 set -euo pipefail
-VER=${VER:-v1.2}
+VER=${VER:-v1.3}
 _v=${VER#v}; VC=$(( ${_v%%.*} * 100 + ${_v#*.} ))   # versionCode = major*100 + minor (v1.0 = 100, v1.10 = 110, v2.0 = 200)
 HERE=$(cd "$(dirname "$0")" && pwd); SRC=$HERE/src
 WORK_DIR=${WORK_DIR:-/root/re-work}
 PYTHON=${PYTHON:-python3}
-W=$WORK_DIR/cnfw; FS=$W/fs; AP=$W/apex; MODROOT=$WORK_DIR/module; MOD=$MODROOT/tango32
+MODROOT=$WORK_DIR/module; MOD=$MODROOT/tango32
 USFW=$WORK_DIR/usfw/fw; O=$WORK_DIR/v1.0; SH=$WORK_DIR/shim; SM3=$WORK_DIR/tools/smali3; R8=$WORK_DIR/tools/r8.jar
-F='PJD110_16.0.3.500-CN01_CN'   # CN firmware file prefix; sources in [2] + src/cn/mirrors.txt
 IMGS="system system_ext vendor product"
 # APEXes copied whole (minus lib64/apps; lib/ too except adbd) for the private namespace; ns_apex.list picks which are used
 NS_ALL="com.android.art com.android.i18n com.android.conscrypt com.android.adbd com.android.os.statsd com.android.media com.android.tethering com.android.mediaprovider com.android.neuralnetworks"
-NS_DEFAULT="com.android.art com.android.i18n com.android.conscrypt com.android.adbd com.android.tethering"
+NS_DEFAULT="com.android.art com.android.i18n com.android.conscrypt com.android.adbd"   # Android 17 adds tethering, see series()
 
 ### [0] Your phone's firmware: fw.zip or fw/ (pull_fw.sh) -> $USFW, then the build guard (fails fast, before the download)
 TESTED_16=16.0.10.601
-TESTED_17=17.0.0.100
+TESTED_17=17.0.0.100    # CPH2581, community-tested (@AndrewChqng)
+AUDITED_17=17.0.0.101   # CPH2583: same framework classes + parcel layout as the CN base; phone test pending
 MODELS="CPH2583 CPH2581"   # CPH2583 = NA (ionTrix's phone); CPH2581 = Global, community-tested on 16.0.10.601(EX01)
 rm -rf "$USFW"; mkdir -p "$(dirname "$USFW")"
 if [ -f "$HERE/fw.zip" ]; then unzip -oq "$HERE/fw.zip" -d "$(dirname "$USFW")"   # fw.zip holds fw/<jars>
@@ -51,28 +52,33 @@ bget() { sed -n "s/^$1=//p" $USFW/build.txt | head -1; }
 case " $MODELS " in *" $(bget model) "*) ;; *) echo "FATAL: fw is from '$(bget model)'. Tango32 supports the OnePlus 12 CPH2583 (NA) and CPH2581 only."; exit 1;; esac
 [ -n "$(bget fingerprint)" ] || { echo "FATAL: build.txt has no fingerprint. Re-run pull_fw.sh."; exit 1; }
 DISP=$(bget display)
-case "$DISP" in
-  *"$TESTED_17"*)
-    OS_SERIES=17; CN_SHA=$SRC/cn/cn17.sha256; F='PJD110_17.0.0.100-CN01_CN'; NEED_GUI_BRIDGE=0
-    echo "fw: $DISP (tested, ColorOS 17)";;
-  *"$TESTED_16"*)
-    OS_SERIES=16; CN_SHA=$SRC/cn/cn.sha256; F='PJD110_16.0.3.500-CN01_CN'; NEED_GUI_BRIDGE=1
-    echo "fw: $DISP (tested)";;
-  *) if [ "${ALLOW_UNTESTED:-0}" = 1 ]; then
-       case "$DISP" in
-         *17.*) OS_SERIES=17; CN_SHA=$SRC/cn/cn17.sha256; F='PJD110_17.0.0.100-CN01_CN'; NEED_GUI_BRIDGE=0;;
-         *)     OS_SERIES=16; CN_SHA=$SRC/cn/cn.sha256; F='PJD110_16.0.3.500-CN01_CN'; NEED_GUI_BRIDGE=1;;
-       esac
-       echo "WARN: fw $DISP is untested (shim/bridge verified on $TESTED_16 and $TESTED_17 only)"
-     else echo "FATAL: fw is $DISP; Tango32 is verified on $TESTED_16 and $TESTED_17 only. The framework shim and parcel bridge"
-          echo "       may not match other builds. ALLOW_UNTESTED=1 bash build.sh to try anyway."; exit 1; fi;;
-esac
+# Firmware series -> CN base, shim edits, bridge. Each series has its own CN folder and cache zip, so 16 and 17 never mix.
+series() {
+  OS_SERIES=$1
+  if [ "$1" = 17 ]; then CNDIR=$WORK_DIR/cn17; CN_SHA=$SRC/cn/cn17.sha256; F='PJD110_17.0.0.100-CN01_CN'; CACHE=$HERE/tango32_cn17_cache.zip
+    NEED_GUI_BRIDGE=0; NS_DEFAULT="$NS_DEFAULT com.android.tethering"   # 17: Play-updated tethering vs CN 32-bit libs (PR #5)
+  else CNDIR=$WORK_DIR; CN_SHA=$SRC/cn/cn.sha256; F='PJD110_16.0.3.500-CN01_CN'; CACHE=$HERE/tango32_cn_cache.zip; NEED_GUI_BRIDGE=1; fi
+  W=$CNDIR/cnfw; FS=$W/fs; AP=$W/apex; }
+has() { local v; for v in $2; do case "$1" in *"_$v("*|*"_$v") return 0;; esac; done; return 1; }
+if has "$DISP" "$TESTED_16"; then series 16; echo "fw: $DISP (tested)"
+elif has "$DISP" "$TESTED_17"; then series 17; echo "fw: $DISP (tested, Android 17)"
+elif has "$DISP" "$AUDITED_17"; then series 17; echo "fw: $DISP (Android 17: files checked, not run on a phone yet)"
+elif [ "${ALLOW_UNTESTED:-0}" = 1 ]; then
+  case "$DISP" in *_17.*) series 17;; *) series 16;; esac
+  echo "WARN: fw $DISP is untested (building with the Android $OS_SERIES base; verified: $TESTED_16 $TESTED_17)"
+else echo "FATAL: fw is $DISP; Tango32 is verified on $TESTED_16 $TESTED_17 only. The framework shim and parcel bridge"
+  echo "       may not match other builds. ALLOW_UNTESTED=1 bash build.sh to try anyway."; exit 1; fi
+# CN files left from another base (e.g. a folder reused by hand) would be used without a hash check -> stop
+hashes() { grep -oE '^[0-9a-f]{64} \*[a-z_]+\.img' "$1" | sort; }
+cn_same() { [ ! -d "$FS" ] || [ "$(hashes "$W/hash.sha256" 2>/dev/null)" = "$(hashes "$CN_SHA")" ] \
+  || { echo "FATAL: $W holds CN files from another firmware than $F. Delete it and run again."; exit 1; }; }
+cn_same
 
 ### [1] Tools
-# Testing shortcut: tango32_cn_cache.zip next to build.sh (private; only the CN files the build reads + Maven tools)
+# Testing shortcut: tango32_cn_cache.zip (Android 17: tango32_cn17_cache.zip) next to build.sh (private; only the CN files the build reads + Maven tools)
 # skips the ~7.7 GB download. Make one with tools/make_cn_cache.sh after a full build.
-if [ -f "$HERE/tango32_cn_cache.zip" ] && [ ! -d $FS/system ]; then
-  echo "CN cache: $HERE/tango32_cn_cache.zip"; unzip -oq "$HERE/tango32_cn_cache.zip" -d "$WORK_DIR"; fi
+if [ -f "$CACHE" ] && [ ! -d $FS/system ]; then
+  echo "CN cache: $CACHE"; mkdir -p "$CNDIR"; unzip -oq "$CACHE" -d "$CNDIR"; cn_same; fi
 command -v 7z >/dev/null && command -v fsck.erofs >/dev/null && command -v zip >/dev/null && command -v javac >/dev/null \
   && command -v clang >/dev/null && command -v ld.lld >/dev/null || { apt-get update -qq; apt-get install -y -qq p7zip-full erofs-utils zip unzip default-jdk-headless clang lld; }
 mkdir -p $SM3
@@ -91,10 +97,11 @@ SCP=$(ls $SM3/*.jar | tr '\n' :)
 ### [2] Get + verify CN firmware (images deleted after extraction to save disk)
 # Sources, in order: CN_LOCAL (your own copy), CN_MIRROR, then every URL in src/cn/mirrors.txt.
 #   CN_LOCAL=/path/folder   holds system.img system_ext.img vendor.img product.img, or the 4 parts
-#                           PJD110_16.0.3.500-CN01_CN-image-logical.7z.001 … .004
+#                           <F>-image-logical.7z.001 … .004 (F = the file prefix in series() above)
 #   CN_LOCAL=/path/<…>.7z.001 (the other parts next to it)
 #   CN_MIRROR=https://…     a folder URL serving the same 4 .7z parts
-# Whatever the source, every image must match the SHA-256 pinned in src/cn/cn.sha256, so any copy is safe to use.
+# Whatever the source, every image must match the SHA-256 pinned in src/cn/cn.sha256 (17: cn17.sha256), so any copy
+# is safe to use. mirrors.txt only has the Android 16 base.
 mkdir -p $W/dl $W/img
 cp "$CN_SHA" $W/hash.sha256
 need() { for i in $IMGS; do [ -d $FS/$i ] || [ -f $W/img/$i.img ] || return 0; done; return 1; }
@@ -102,7 +109,7 @@ unpack() {  # $1 = first .7z part
   (cd $W/img && 7z e -y "$1" $(for i in $IMGS; do [ -d $FS/$i ] || printf '%s.img ' $i; done) >/dev/null) || return 1; }
 cn_fail() {
   echo "FATAL: could not get the CN firmware images."
-  echo "  Needed: PJD110 (OnePlus 12 China) $F, logical images:"
+  echo "  Needed (Android $OS_SERIES): OnePlus 12 China firmware $F, logical images:"
   echo "    $F-image-logical.7z.001 … .004 (or extracted system.img, system_ext.img, vendor.img, product.img)"
   echo "  Must match ($CN_SHA):"; sed -n 's/^\([0-9a-f]\{64\}\) \*\(.*\)/    \2  \1/p' "$CN_SHA"
   echo "  Get the parts (or the 4 .img files) from any source, then: CN_LOCAL=/path/to/them bash build.sh"
@@ -141,7 +148,7 @@ for a in $FS/system/system/apex/*.apex $FS/system_ext/apex/*.apex; do [ -f "$a" 
   mkdir -p $d/root; unzip -oq -d $d $a apex_payload.img 2>/dev/null || continue
   fsck.erofs --extract=$d/root --no-preserve $d/apex_payload.img >/dev/null 2>&1 || true; rm -f $d/apex_payload.img; done
 
-### [3b] Framework shim: patched copies of 10 US framework classes, put in front of framework.jar
+### [3b] Framework shim: patched copies of 10 US framework classes (17: only ZygoteInit), put in front of framework.jar
 #     on the 32-bit BOOTCLASSPATH only. Closes the CN-native vs US-Java gaps found by the JNI audit:
 #     CN-signature natives added, US-only natives turned into Java, CN-expected callbacks added.
 if [ "$OS_SERIES" = 17 ]; then
@@ -187,7 +194,7 @@ if [ "$NEED_GUI_BRIDGE" = 1 ]; then
     -Wl,-z,max-page-size=4096 -Wl,--build-id -Wl,--no-as-needed -Wl,-z,defs -L$O -lc -ldl -llog -o $O/libtango_gui.so $O/tango_gui.c
   echo "libtango_gui: $(sha256sum $O/libtango_gui.so)"
 else
-  echo "libtango_gui: skipped (not needed for ColorOS 17 — parcel layout identical)"
+  echo "libtango_gui: skipped (Android 17: same parcel layout as the CN base)"
 fi
 # [3d2] app patches (src/patches/<family id>/): wrapper libs, same toolchain (tools/build_patches.sh; CI uses it too)
 bash "$HERE/tools/build_patches.sh" $O/patches

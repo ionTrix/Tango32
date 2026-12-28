@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# Tango32 post-fs-data (v1.2, 2026-11-19 16:00 ET: F17 shim check + W15; 09:05: boot capture countdown; KSU/APatch rules 2026-11-17)
+# Tango32 post-fs-data (v1.3, 2026-12-28 00:45 ET: optional KernelSU + mountify rule; 2026-11-19: F17 shim check + W15; 09:05: boot capture countdown; KSU/APatch rules 2026-11-17)
 # Boot check — phone fingerprint must match target.prop (the firmware this zip was built
 #   for). Mismatch (e.g. an OTA taken with the module on) = set nothing up, create `disable` (Magisk shows it off),
 #   mark `blocked`, put a ⛔ line in the module description, hide the Action button (action.sh -> action.sh.blocked;
@@ -85,6 +85,7 @@ pol() {
   esac
   r=$?; echo "sepol rc=$r :: $1${o:+ -> $o}"; [ $r = 0 ] || SEPOL_FAIL=$((SEPOL_FAIL+1))
 }
+pol_opt() { local n=$SEPOL_FAIL; pol "$1"; SEPOL_FAIL=$n; }   # only some setups need it: logged, never blocks Tango32
 pol "typeattribute tango32_device dev_type"
 pol "allow { appdomain zygote app_zygote webview_zygote crash_dump } tango32_device chr_file { ioctl read write getattr lock append map open }"
 pol "allow { appdomain zygote app_zygote webview_zygote } system_lib_file file { execute execute_no_trans read open getattr map }"
@@ -100,9 +101,9 @@ pol "allow zygote zygote capability sys_admin"
 pol "allow zygote device file { append write open getattr }"
 # 32-bit crashes: crash_dump32 lives on a nosuid (/data) bind
 pol "allow { zygote appdomain } crash_dump process2 nosuid_transition"
-# KernelSU + mountify (no_tmpfs_xattr) leaves recreated symlinks in /system/lib and /vendor/lib labeled unlabeled
+# v1.3 (PR #5, @AndrewChqng): KernelSU + mountify (no_tmpfs_xattr) leaves recreated symlinks in /system/lib and /vendor/lib labeled unlabeled
 if [ "$SEPOL_TOOL" = ksud ]; then
-  pol "allow { appdomain zygote app_zygote webview_zygote crash_dump } unlabeled lnk_file { read getattr open }"
+  pol_opt "allow { appdomain zygote app_zygote webview_zygote crash_dump } unlabeled lnk_file { read getattr open }"
 fi
 [ -e "$MODDIR/zygote_permissive" ] && pol "permissive zygote"
 # 0b) Root-manager guard (v1.1): without every rule the 32-bit zygote can't work -> don't start it
