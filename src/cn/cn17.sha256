@@ -1,0 +1,5 @@
+# CN firmware PJD110_17.0.0.100(CN01) (PJD110_11.H.11_3110_202610291230): SHA-256 of the 4 images Tango32 uses
+519e56005544aebd07cfff1da87c14bcac2e265d64a34f4b3a94047bb22b1995 *product.img
+30ecf5e6db2ebfa6a983d5b686c88b542c01f356c3bfffcefbc0e6d5ecfd52fa *system.img
+493e9920c1c805af38e5ca06de8eaa60ee5c94617bcb0ba0a791da5e06e87a4f *system_ext.img
+e6fef57bd98cdf86dd9ecd39947b25c9bbf2be46c2333ae1e51e4a4bc7c7f3de *vendor.img
