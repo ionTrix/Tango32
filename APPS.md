@@ -1,5 +1,5 @@
 # Tango32 app compatibility
-<!-- Updated: 2026-12-28 01:58 ET (Color Switch, #7) -->
+<!-- Updated: 2026-12-30 22:22 ET (Color Switch installs from a file manager, #7) -->
 
 Apps tested on the OnePlus 12 NA (CPH2583) with Tango32. Report yours with the **App report** issue form.
 
@@ -20,7 +20,7 @@ Apps tested on the OnePlus 12 NA (CPH2583) with Tango32. Report yours with the *
 | ✅ | Cow's Revenge | 1.0.5 | File manager | F-Droid | |
 | 🩹 | Galcon Fusion | 1.0.16.1 | Action | | Patch `Galcon Fusion GL fix`: the game crashed on its first frame (GL texture array left enabled with a NULL pointer) |
 | 🩹 | Solarmax 2 | 1.1.3 | Action | | Patch `Old Adobe AIR fix` (needs a module built from v1.1 or later): the 2015 Adobe AIR engine crashed on launch because Android 9 removed media functions it needs. Music and sound work. Tested APK SHA-256 `92e0524ac3c718ea3ba88f79149dda0671bf8b9b82c0962ff07b35dd6057470c` (38,504,960 bytes); avoid repacks such as `Solarmax_2_1.1.3.9.apk` (malware) |
-| ✅ | Color Switch (Fortafy Games) | 10.6.0 | adb | | Old 2017 app, `com.fortafygames.colorswitch`. Tested by AndrewChqng on CPH2581, Android 17, KernelSU Next (#7). The current Color Switch is a separate 64-bit app |
+| ✅ | Color Switch (Fortafy Games) | 10.6.0 | File manager | | Old 2017 app, `com.fortafygames.colorswitch`. Tested by AndrewChqng on CPH2581, Android 17, KernelSU Next (#7). The current Color Switch is a separate 64-bit app |
 | ✅ | Battle for Wesnoth | 1.14.5-53 | Action | F-Droid | Downloads game data on first start |
 | ⏳ | Quake2 | 1.91 | Action | F-Droid | Needs `pak0.pak` (Quake 2 demo) |
 | ❌ | Kwaak3 | 1.0 | Action | F-Droid | Sound on: crashes (its audio code passes a bad buffer offset to Java). Sound off: reaches the menu, but touch can't select anything |
