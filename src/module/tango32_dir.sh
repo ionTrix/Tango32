@@ -71,7 +71,7 @@ dbg_summary() {   # $1 = "late" when debug.txt was found this boot (capture star
     echo
     echo "How to send it:"
     echo "  1. Reproduce the problem (or let the phone reboot by itself). For a reboot, wait for the phone to come back up."
-    echo "  2. Save fresh logs: Magisk > Modules > Tango32 > Action, hold [Vol+] + [Vol-] for 5 sec"
+    echo "  2. Save fresh logs: Magisk > Modules > Tango32 > Action, last entry \"Save logs\", hold a volume key 1 sec"
     echo "     (or Termux: su -c sh /data/adb/modules/tango32/logs.sh). tango32_boot.zip (saved after boot) only has"
     echo "     the first moments of the capture; saving 15 minutes after boot gets all of it into tango32_logs.zip."
     echo "  3. Attach $TLSHOW/tango32_logs.zip to your GitHub issue: https://github.com/ionTrix/Tango32/issues"

@@ -14,9 +14,8 @@
 #   each matching behavior family is auto-patched in turn and tested again (removed if it still fails). Everything
 #   goes to sdcard/Tango32/logs/install.log, with crash details for failed tests.
 #   v1.3 F19: last list entry "📋 Save logs" (hold 1 s) saves bug report logs (logs.sh: crash lines, recent + Tango-related
-#   logcat); always listed, also with no APKs. Holding Vol+ and Vol- together on some phones opens Android's accessibility
-#   shortcut instead (AndrewChqng, #6), so the 5 s two-key hold stays only as an unlisted shortcut: save logs, then back
-#   to the same entry. After installing an app that a Tango32 patch family lists (patches/<id>/), the patch is
+#   logcat); always listed, also with no APKs. Replaces the 5 s Vol+ and Vol- hold, which opens
+#   Android's accessibility shortcut on some phones (AndrewChqng, #6); both keys down now does nothing. After installing an app that a Tango32 patch family lists (patches/<id>/), the patch is
 #   applied (🩹 = installed and patched).
 # Install old APKs from /sdcard/Tango32 that Android refuses (targetSdk < 23 on Android 14,
 #   < 24 on 15+; picked from ro.build.version.sdk), with the volume keys. Newer APKs (32- or 64-bit) install normally
@@ -125,11 +124,11 @@ done
 echo $MAIN $RPIDS > $PIDF
 [ -n "$RPIDS" ] || { echo "No volume keys found • $BACK"; exit 1; }
 
-C=0; SW=0; CS=; S1=; dc=; D115=; D114=
+C=0; SW=0; S1=; dc=; D115=; D114=
 # Key state: D115/D114 = key is down. S1 = uptime when a single key went down (hold timer).
-#   CS = uptime when both keys were down (logs timer). SW = this press is used up, ignore keys until
-#   both are released: 1 = both keys went down, 2 = a hold already fired (install).
-#   Holds fire while the key is held (1 s install / 📋 Save logs, 5 s two-key logs shortcut); a short press scrolls on release.
+#   SW = this press is used up, ignore keys until both are released: 1 = both keys went down (does nothing),
+#   2 = a hold already fired (install / 📋 Save logs).
+#   Holds fire while the key is held (1 s); a short press scrolls on release.
 up_cs() { read u _ < /proc/uptime; U=${u%.*}${u#*.}; U=${U#0}; }   # uptime in 1/100 s
 drain() {  # after an action: read the key lines that came in meanwhile, keep only up/down state
   n=$(wc -l < $T/keys)
@@ -137,10 +136,10 @@ drain() {  # after an action: read the key lines that came in meanwhile, keep on
     C=$((C+1)); set -- $(sed -n "${C}p" $T/keys)
     case $2 in 1) eval D$1=1;; 0) eval D$1=;; esac
   done
-  CS=; S1=; dc=
+  S1=; dc=
   if [ -z "$D115$D114" ]; then SW=0; elif [ $SW = 0 ]; then SW=1; fi
 }
-nextkey() {  # -> KEY (115 = Vol+, 114 = Vol-, 0 = both held 5 s), HOLD (0/1); returns 1 after IDLE s idle
+nextkey() {  # -> KEY (115 = Vol+, 114 = Vol-), HOLD (0/1); returns 1 after IDLE s idle
   i=0
   while :; do
     [ -f $T/keys ] || { echo "Stopped (temp files removed) • $BACK"; exit 1; }
@@ -150,19 +149,18 @@ nextkey() {  # -> KEY (115 = Vol+, 114 = Vol-, 0 = both held 5 s), HOLD (0/1); r
       if [ "$2" = 1 ]; then
         eval D$1=1; up_cs
         if [ -n "$D115" ] && [ -n "$D114" ]; then
-          S1=; [ $SW = 2 ] || { SW=1; CS=$U; }
+          S1=; [ $SW = 2 ] || SW=1
         elif [ $SW = 0 ]; then S1=$U; dc=$1
         fi
       elif [ "$2" = 0 ]; then
-        eval D$1=; CS=
+        eval D$1=
         if [ $SW != 0 ]; then [ -z "$D115$D114" ] && SW=0; S1=; continue; fi
         if [ "$1" = "$dc" ] && [ -n "$S1" ]; then S1=; KEY=$1; HOLD=0; return 0; fi   # short press: scroll
       fi
     done
-    if [ -n "$CS$S1" ]; then
+    if [ -n "$S1" ]; then
       up_cs
-      if [ -n "$CS" ] && [ $((U - CS)) -ge 500 ]; then CS=; KEY=0; HOLD=0; return 0; fi
-      if [ -n "$S1" ] && [ $((U - S1)) -ge $((HOLD_MS / 10)) ]; then S1=; SW=2; KEY=$dc; HOLD=1; return 0; fi
+      if [ $((U - S1)) -ge $((HOLD_MS / 10)) ]; then S1=; SW=2; KEY=$dc; HOLD=1; return 0; fi
     fi
     sleep 0.1; i=$((i+1))
     [ -z "$D115$D114" ] && [ $i -ge $((IDLE * 10)) ] && return 1
@@ -465,9 +463,7 @@ install_cur() {  # wording: "<Doing> . . ." / "Successfully <done>" / "Failed <a
 IDX=1
 show
 while nextkey; do
-  if [ $KEY = 0 ]; then    # Vol+ and Vol- held together 5 s (unlisted shortcut): save logs, then the same entry again
-    save_logs; drain; show again
-  elif [ $HOLD = 1 ] && [ $IDX -gt $N ]; then   # F19: hold on 📋 Save logs
+  if [ $HOLD = 1 ] && [ $IDX -gt $N ]; then   # F19: hold on 📋 Save logs
     save_logs; drain; show again
   elif [ $HOLD = 1 ]; then   # hold Vol+ or Vol-: install
     if [ "$mk" = "🔽" ] && ! confirm_down; then echo "Canceled"; echo; drain; show; continue; fi

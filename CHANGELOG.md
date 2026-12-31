@@ -13,9 +13,9 @@ No prebuilt modules are published — build from source (see README).
 - **KernelSU + mountify (@AndrewChqng):** 32-bit apps keep their graphics libs when mountify is installed, and an
   extra SELinux rule covers its unlabeled links. That rule is optional: if it fails, Tango32 still starts.
 - **Android 17:** the 32-bit side uses the CN tethering APEX (fixes a crash with the Play-updated one).
-- **Action: 📋 Save logs** is now the last entry in the list (hold Vol+ or Vol− 1 s), also when no APKs are
-  listed. Holding both volume keys opens Android's accessibility shortcut on some phones (thanks @AndrewChqng);
-  the old 5 s two-key hold still works where it can.
+- **Action: saving logs is now at the bottom of the list:** scroll to the last entry **📋 Save logs** and hold
+  Vol+ or Vol− 1 s (also shown when no APKs are listed). The old 5 s Vol+ and Vol− hold is gone: on some phones
+  it opens Android's accessibility shortcut instead (thanks @AndrewChqng).
 
 ## v1.2 — 2026-12-24
 - **KernelSU / KernelSU Next and APatch support:** the SELinux rules now go through the root manager's own tool,
