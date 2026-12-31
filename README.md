@@ -147,7 +147,7 @@ it is recreated (empty) at the next boot or Action run.
 |---|---|
 | Press Vol+ / Vol− | Scroll the list |
 | **Hold** Vol+ or Vol− 1 s | Install the selected APK (also updates an installed one) |
-| **Hold** Vol+ **and** Vol− 5 s | Save bug report logs (see [Reporting a problem](#reporting-a-problem)) |
+| **Hold** Vol+ or Vol− 1 s on **📋 Save logs** (last entry) | Save bug report logs (see [Reporting a problem](#reporting-a-problem)) |
 | Magisk's back arrow | Leave (5 min idle = timeout) |
 
 Each entry: `1/2 ✅ App v1.3 [32bit]` + its file. `[32bit]` = 32-bit only, `[64bit]` = 64-bit or no native code, `[?bit]` = can't read a damaged or corrupt APK (download it again).
@@ -240,8 +240,8 @@ The module is built for **one exact firmware**. After an update it will no longe
 <!-- §Reporting a problem -->
 ## Reporting a problem
 Use the issue templates. They ask for model, `ro.build.display.id`, module version, app + version, and logs.
-Reproduce the problem, then open Magisk → Tango32 → **Action** and hold **Vol+ and Vol− for 5 s**
-(or run `su -c sh /data/adb/modules/tango32/logs.sh`). It saves `Tango32/logs/tango32_logs.zip`; attach that file. If it's too big for one GitHub upload (mostly with max debug logging), it's split into `tango32_logs.zip`, `tango32_logs_2.zip` …, each under GitHub's 25 MB limit: attach all parts. Each file starts with a numbered
+Reproduce the problem, then open Magisk → Tango32 → **Action**, scroll to the last entry **📋 Save logs** and hold
+Vol+ or Vol− for 1 s (or run `su -c sh /data/adb/modules/tango32/logs.sh`). It saves `Tango32/logs/tango32_logs.zip`; attach that file. If it's too big for one GitHub upload (mostly with max debug logging), it's split into `tango32_logs.zip`, `tango32_logs_2.zip` …, each under GitHub's 25 MB limit: attach all parts. Each file starts with a numbered
 Contents list; search for `§3` (etc.) to jump to a section.
 
 | File | Has |

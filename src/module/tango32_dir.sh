@@ -22,8 +22,8 @@ This folder will be recreated if it is missing after a reboot.
 
 All other apps are installed normally using Android file manager.
 
-To save logs for a bug report, open Action and hold [Vol+] + [Vol−]
-for 5 sec. Logs are saved in the logs folder: tango32_logs.zip
+To save logs for a bug report, open Action, scroll to the last entry
+"Save logs" and hold [Vol+] or [Vol−] for 1 sec. Logs are saved in the logs folder: tango32_logs.zip
 (bug report; if too big for GitHub, split into tango32_logs_2.zip …
 - attach all parts) and install.log (installs and quick tests from Action).
 tango32_boot.zip is saved automatically after every boot (short report;

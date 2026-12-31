@@ -13,7 +13,9 @@
 #   keep running 5 s (crash / closed / didn't start = failed), is force-stopped and Magisk comes back. On a failure
 #   each matching behavior family is auto-patched in turn and tested again (removed if it still fails). Everything
 #   goes to sdcard/Tango32/logs/install.log, with crash details for failed tests.
-#   Hold Vol+ and Vol- together 5 s: save bug report logs (logs.sh: crash lines, recent + Tango-related logcat) from anywhere, then back
+#   v1.3 F19: last list entry "📋 Save logs" (hold 1 s) saves bug report logs (logs.sh: crash lines, recent + Tango-related
+#   logcat); always listed, also with no APKs. Holding Vol+ and Vol- together on some phones opens Android's accessibility
+#   shortcut instead (AndrewChqng, #6), so the 5 s two-key hold stays only as an unlisted shortcut: save logs, then back
 #   to the same entry. After installing an app that a Tango32 patch family lists (patches/<id>/), the patch is
 #   applied (🩹 = installed and patched).
 # Install old APKs from /sdcard/Tango32 that Android refuses (targetSdk < 23 on Android 14,
@@ -86,7 +88,7 @@ box_install() { cat <<'EOF_BOX'
 ┌────────────────────────────────────────────────────┐
 │     [Vol+] / [Vol−]  Press scrolls list up/down    │
 │     [Vol+] / [Vol−]  Hold 1 second installs app    │
-│     [Vol+] + [Vol−]  Hold 5 seconds saves logs     │
+│     📋 Save logs     End of list, hold 1 second    │
 │     [ ←  ]           Tap top-left arrow exits      │
 │                                                    │
 │         ⬛ Available    •   ✅ Installed           │
@@ -127,7 +129,7 @@ C=0; SW=0; CS=; S1=; dc=; D115=; D114=
 # Key state: D115/D114 = key is down. S1 = uptime when a single key went down (hold timer).
 #   CS = uptime when both keys were down (logs timer). SW = this press is used up, ignore keys until
 #   both are released: 1 = both keys went down, 2 = a hold already fired (install).
-#   Holds fire while the key is held (1 s install, 5 s logs); a short press scrolls on release.
+#   Holds fire while the key is held (1 s install / 📋 Save logs, 5 s two-key logs shortcut); a short press scrolls on release.
 up_cs() { read u _ < /proc/uptime; U=${u%.*}${u#*.}; U=${U#0}; }   # uptime in 1/100 s
 drain() {  # after an action: read the key lines that came in meanwhile, keep only up/down state
   n=$(wc -l < $T/keys)
@@ -254,7 +256,12 @@ haspatch() { KF=; [ -n "$pkg" ] && KF=$(sh $MODDIR/patches/apply.sh "$pkg" has 2
 famname() { sed -n 's/^name=//p' "$TDATA/patches/$1/patch.prop" "$MODDIR/patches/$1/patch.prop" 2>/dev/null | head -1; }
 field() { awk -F'\t' -v f=$1 '{print $f}' $T/cur; }
 show() {
-  if [ $N = 0 ]; then [ "$1" = again ] && none; return; fi
+  if [ $IDX -gt $N ]; then   # F19: last entry
+    [ $N = 0 ] && [ "$1" = again ] && none
+    wr "  " "    " "📋 Save logs"
+    wr "  " "    " "Saves $TLSHOW/tango32_logs.zip"
+    echo; return
+  fi
   sed -n "${IDX}p" $T/cur_list > $T/cur
   P=$(field 1); pkg=$(field 2); ver=$(field 3); lab=$(field 4); tag=$(field 7); mk=$(field 8)
   miss=$(field 10); mex=$(field 11); sym=$(field 12); beh=$(field 13); sym=${sym%%,*}; behs=$beh; beh=${beh%%,*}
@@ -458,10 +465,11 @@ install_cur() {  # wording: "<Doing> . . ." / "Successfully <done>" / "Failed <a
 IDX=1
 show
 while nextkey; do
-  if [ $KEY = 0 ]; then    # Vol+ and Vol- held together 5 s: save logs, then the same entry again
+  if [ $KEY = 0 ]; then    # Vol+ and Vol- held together 5 s (unlisted shortcut): save logs, then the same entry again
+    save_logs; drain; show again
+  elif [ $HOLD = 1 ] && [ $IDX -gt $N ]; then   # F19: hold on 📋 Save logs
     save_logs; drain; show again
   elif [ $HOLD = 1 ]; then   # hold Vol+ or Vol-: install
-    [ $N = 0 ] && continue
     if [ "$mk" = "🔽" ] && ! confirm_down; then echo "Canceled"; echo; drain; show; continue; fi
     if [ "$mk" = "🔀" ]; then
       confirm_swap || { echo "Canceled"; echo; drain; show; continue; }
@@ -469,9 +477,8 @@ while nextkey; do
       case "$uo" in *Success*) ;; *) wr "" "  " "Failed uninstall: $(echo "$uo" | tail -1)"; echo; drain; show; continue;; esac
     fi
     install_cur; drain; show   # presses made during the install are dropped (state kept)
-  elif [ $N = 0 ]; then continue
-  elif [ $KEY = 115 ]; then IDX=$((IDX - 1)); [ $IDX -lt 1 ] && IDX=$N; show
-  else IDX=$((IDX + 1)); [ $IDX -gt $N ] && IDX=1; show
+  elif [ $KEY = 115 ]; then IDX=$((IDX - 1)); [ $IDX -lt 1 ] && IDX=$((N + 1)); show   # wraps through 📋 Save logs
+  else IDX=$((IDX + 1)); [ $IDX -gt $((N + 1)) ] && IDX=1; show
   fi
 done
 echo "Timed out • $BACK"
